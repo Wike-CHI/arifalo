@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "muse-agent"
+version = "0.1.0"
+description = "面向没有乐理基础的音乐爱好者的音乐创作 Agent"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "numpy>=1.26",
+  "scipy>=1.11",
+  "librosa==1.0.1",
+  "soundfile>=0.12",
+  "pretty-midi==0.2.11",
+  "mir-eval==0.8.2",
+  "onnxruntime>=1.20",
+  "resampy>=0.4.2,<0.4.3",
+  "setuptools>=68,<81",
+  "PyYAML>=6",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+where = [
+  "packages/shared-contracts/src",
+  "packages/audio-engine/src",
+  "packages/melody-engine/src",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["evaluations/audio"]
+addopts = "-q"

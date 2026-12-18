@@ -1,0 +1,7 @@
+Copyright (c) 2026 MuseAgent 贡献者
+
+本仓库目前是私有项目。在所有者另行选择开源许可证之前，保留所有权利。
+未经所有者书面许可，不得复制、修改或对外分发本仓库中的代码与文档。
+
+第三方依赖（包括 librosa、Basic Pitch、mir_eval、pretty_midi）遵循它们各自的许可证。
+Basic Pitch 的模型权重由 Spotify 以 Apache-2.0 发布。本文件不改变这些依赖的许可证。

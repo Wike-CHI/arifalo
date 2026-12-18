@@ -1,0 +1,23 @@
+version: "0.1"
+
+adr:
+  # Coding Agent 不得把 Proposed 改成 Accepted。
+  agent_may_mark_accepted: false
+
+audio:
+  record_without_consent: false
+  train_on_user_audio_without_consent: false
+  overwrite_original: false
+  synthetic_result_counts_as_human_verification: false
+
+money:
+  paid_services: approval_required
+  production_deploy: approval_required
+
+repositories:
+  do_not_modify:
+    - Wike-CHI/music-agent
+
+verification:
+  mock_is_not_final_evidence: true
+  agent_self_report_is_not_final_evidence: true

@@ -1,0 +1,48 @@
+version: "0.1"
+
+project: muse-agent
+
+execution:
+  mode: bounded
+  max_parallel_tasks: 2
+  require_task_acceptance: true
+  persist_checkpoints: true
+
+budgets:
+  max_repair_attempts: 3
+  max_task_duration_minutes: 45
+  max_task_tokens: 120000
+  max_daily_tokens: 1000000
+
+workflow:
+  stages:
+    - discover
+    - plan
+    - implement
+    - test
+    - verify
+    - record
+
+verification:
+  independent: true
+  require_evidence: true
+  allow_mock_as_final_evidence: false
+  require_regression_check: true
+
+permissions:
+  production_deployment: approval_required
+  destructive_operations: approval_required
+  paid_services: approval_required
+  schema_migration_production: approval_required
+
+on_failure:
+  persist_state: true
+  record_error: true
+  retry_if_permitted: true
+  escalate_when_exhausted: true
+
+on_success:
+  update_task_status: true
+  persist_evidence: true
+  select_next_authorized_task: true
+  stop_when_queue_empty: true
