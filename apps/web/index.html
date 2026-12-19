@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MuseAgent · 摇滚创作台</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="studio-bar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <div class="brand-text">
+        <strong class="brand-name">MuseAgent</strong>
+        <span class="brand-tag">摇滚创作台</span>
+      </div>
+      <span class="project-id" title="当前工程编号">工程 <b id="projectShort">——</b></span>
+    </div>
+
+    <div class="status-line">
+      <span class="led" id="statusLed" data-state="idle"></span>
+      <p id="status">还没开始。按下 REC 之后才会开启麦克风。</p>
+    </div>
+
+    <div class="badges">
+      <span class="capsule" id="masterBadge" data-state="empty">母带：未录</span>
+      <span class="capsule" id="melodyVersion">旋律 v0</span>
+      <span class="capsule" id="lyricsVersion">歌词 v0</span>
+      <button id="newProjectBtn" class="btn btn-metal btn-compact" type="button">新建作品</button>
+    </div>
+  </header>
+
+  <main class="console">
+    <div class="col col-left">
+      <!-- 01 单块录音座 -->
+      <section class="rack" id="deckModule">
+        <div class="rack-head">
+          <span class="rack-no">01</span>
+          <h2>单块录音座</h2>
+          <span class="rack-note">原始母带只录一次，永不覆盖</span>
+        </div>
+        <div class="rack-body">
+          <div class="deck-row">
+            <button id="startBtn" class="pedal" type="button">
+              <span class="pedal-led" aria-hidden="true"></span>
+              <span class="pedal-label">开始录音</span>
+              <span class="pedal-sub">按下才开麦</span>
+            </button>
+            <button id="stopBtn" class="btn btn-metal" type="button" disabled>结束并保存</button>
+            <div class="timer" aria-live="off">
+              <span class="timer-label">录音计时</span>
+              <span class="timer-value" id="recTimer">00:00.0</span>
+            </div>
+            <button id="demoRiffBtn" class="btn btn-ghost btn-compact" type="button">体验摇滚 Riff 样例</button>
+          </div>
+
+          <div class="mic-guide" id="micGuide" hidden>
+            <strong>没找到麦克风也没关系。</strong>
+            <p>这台设备或浏览器现在不能录音。你可以先点「体验摇滚 Riff 样例」，在本地听听钢琴卷帘和音色怎么玩；样例只是本地模拟音符，不会当作你的录音保存。</p>
+          </div>
+
+          <div class="display">
+            <div class="meter-wrap">
+              <span class="silk">输入电平</span>
+              <div class="led-meter" id="ledMeter" aria-hidden="true"></div>
+              <span class="silk meter-scale">绿=安全 · 琥珀=偏响 · 红=过载</span>
+            </div>
+            <canvas id="scope" class="scope" width="900" height="150"></canvas>
+          </div>
+
+          <div class="master-row">
+            <span class="silk">原始母带回放</span>
+            <audio id="originalPlayer" controls preload="none"></audio>
+            <span class="lock-badge" id="lockBadge" data-state="empty">尚未录音</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 02 旋律钢琴卷帘 -->
+      <section class="rack" id="melodyModule">
+        <div class="rack-head">
+          <span class="rack-no">02</span>
+          <h2>旋律钢琴卷帘 · MIDI 控台</h2>
+          <span class="rack-note" id="noteCount">0 个音符</span>
+        </div>
+        <div class="rack-body">
+          <div class="transport">
+            <button id="analyzeBtn" class="btn btn-amber" type="button">转成 MIDI</button>
+            <button id="playMidiBtn" class="btn btn-metal" type="button">播放</button>
+            <div class="timbre" role="group" aria-label="音色切换">
+              <button class="chip is-on" type="button" data-timbre="clean">清音吉他</button>
+              <button class="chip" type="button" data-timbre="tube">暖电子管</button>
+              <button class="chip" type="button" data-timbre="synth">合成器</button>
+            </div>
+            <a id="downloadMidi" class="btn btn-metal is-disabled" href="#" download="melody.mid" aria-disabled="true">下载 .mid</a>
+          </div>
+
+          <div class="display roll-display">
+            <div class="roll-scroll" id="rollScroll">
+              <canvas id="pianoRoll" class="piano-roll" width="900" height="260"></canvas>
+            </div>
+            <p class="roll-empty" id="rollEmpty">录完哼唱后点「转成 MIDI」，旋律会在这里铺开；或者先点上方「体验摇滚 Riff 样例」试玩。</p>
+          </div>
+
+          <div class="nudge-bar">
+            <span class="silk">选中音符</span>
+            <span class="selected-readout" id="selectedInfo">点一下卷帘里的音符就能选中</span>
+            <div class="nudge-group">
+              <button class="btn btn-metal btn-compact" type="button" data-nudge="-12">-1 八度</button>
+              <button class="btn btn-metal btn-compact" type="button" data-nudge="-1">-1 半音</button>
+              <button class="btn btn-metal btn-compact" type="button" data-nudge="1">+1 半音</button>
+              <button class="btn btn-metal btn-compact" type="button" data-nudge="12">+1 八度</button>
+            </div>
+            <button id="previewNotesBtn" class="btn btn-amber" type="button">预览音符修改</button>
+          </div>
+
+          <p id="warnings" class="warnings" hidden></p>
+
+          <details class="data-fold" id="noteFold">
+            <summary>精密音符数据表（起止时间 / 音高 / 音分）</summary>
+            <div class="table-scroll">
+              <table class="note-table">
+                <thead>
+                  <tr>
+                    <th>#</th><th>音名</th><th>开始(秒)</th><th>结束(秒)</th><th>音高编号</th><th>音分偏差</th>
+                  </tr>
+                </thead>
+                <tbody id="noteBody"></tbody>
+              </table>
+            </div>
+          </details>
+        </div>
+      </section>
+    </div>
+
+    <div class="col col-right">
+      <!-- 03 歌词手稿板 -->
+      <section class="rack" id="lyricsModule">
+        <div class="rack-head">
+          <span class="rack-no">03</span>
+          <h2>歌词手稿板</h2>
+          <span class="rack-note"><span id="lyricsVersionTag">v0</span> · <span id="lyricsCount">0 字</span></span>
+        </div>
+        <div class="rack-body">
+          <textarea id="lyricsBox" class="manuscript" rows="6" placeholder="把你想到的词写在这儿，想到一句写一句。"></textarea>
+          <div class="row-end">
+            <span class="silk">写完点右边，让教练先出预览</span>
+            <button id="lyricsToCoachBtn" class="btn btn-metal btn-compact" type="button">用这段词生成预览</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 04 AI 乐队教练 -->
+      <section class="rack" id="coachModule">
+        <div class="rack-head">
+          <span class="rack-no">04</span>
+          <h2>AI 乐队教练</h2>
+          <span class="rack-tag-green">本地运行 · 零付费</span>
+        </div>
+        <div class="rack-body">
+          <div class="chips">
+            <button class="chip" type="button" data-ask="听听这段旋律怎么样">听听这段旋律怎么样</button>
+            <button class="chip" type="button" data-ask="把歌词改成：晚风把这段旋律留下来">把歌词改成：晚风…</button>
+            <button class="chip" type="button" data-ask="给这段副歌提个节奏建议">给副歌提个节奏建议</button>
+          </div>
+          <textarea id="coachBox" class="manuscript" rows="3" placeholder="想聊什么就写什么，比如：把歌词改成：晚风把这段旋律留下来"></textarea>
+          <div class="row-end">
+            <span class="silk">音高和音符只听算法，不听模型瞎猜</span>
+            <button id="coachBtn" class="btn btn-amber" type="button">发给教练</button>
+          </div>
+          <div class="terminal">
+            <span class="silk">教练回复</span>
+            <pre id="coachReply">教练在待机。你先录一段，或者直接问我。</pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- 05 修改预览确认闸 -->
+      <section class="rack gate" id="previewBox" hidden>
+        <div class="hazard" aria-hidden="true"></div>
+        <div class="rack-head">
+          <span class="rack-no">05</span>
+          <h2 id="previewKind">修改预览</h2>
+          <span class="rack-note gate-note">有修改待你确认</span>
+        </div>
+        <div class="rack-body">
+          <p class="gate-lead">下面是准备写入新版本的内容。<strong>没点「确认写入新版本」之前，正式版本一个字都不会变。</strong></p>
+          <div class="gate-summary" id="previewSummary"></div>
+          <details class="data-fold">
+            <summary>查看原始预览数据</summary>
+            <pre id="previewText" class="raw"></pre>
+          </details>
+          <div class="gate-actions">
+            <button id="auditionPreviewBtn" class="btn btn-metal" type="button">试听预览旋律</button>
+            <button id="commitBtn" class="btn btn-amber" type="button">确认写入新版本</button>
+            <button id="discardPreviewBtn" class="btn btn-ghost" type="button">暂不写入</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
