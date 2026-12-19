@@ -33,7 +33,7 @@ PostgreSQL 与对象存储（尚未部署）
 | 路径 | 现在的状态 |
 |---|---|
 | `packages/shared-contracts` | 已有工具返回结构和 V0.1 研发任务状态机，并有测试 |
-| `packages/loop-engine` | Loop Engine Phase 1：PostgreSQL 任务存储、V0.2 状态机、调度、适配器、测试、证据和独立验收 |
+| `packages/loop-engine` | Loop Engine Phase 1：SQLite 任务存储、V0.2 状态机、调度、适配器、测试、证据和独立验收 |
 | `packages/audio-engine` | 已有合成哼唱、pYIN 和评价指标，供可行性验证使用 |
 | `packages/melody-engine` | 已有音高切分、Basic Pitch ONNX 转写和 MIDI 写出 |
 | `packages/music-theory` | 空。以后放音名、音分和调性，不放听音算法 |
@@ -44,7 +44,7 @@ PostgreSQL 与对象存储（尚未部署）
 | `apps/api` | 空。建议 Python + FastAPI，本轮不实现 |
 | `evaluations/` | 合成音频验证已能运行 |
 | `harness/` | 产品 Harness 仍只有说明。研发闭环的可运行代码在 `packages/loop-engine` |
-| `infrastructure/` | 本地开发可用 PostgreSQL。没有生产服务器或对象存储 |
+| `infrastructure/` | 循环引擎本地使用 SQLite。没有生产服务器或对象存储 |
 
 建议过的技术选型，尚未接受为决策：
 

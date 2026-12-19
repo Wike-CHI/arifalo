@@ -1,9 +1,9 @@
 from muse_loop.models import TaskBudget
-from muse_loop.postgres import PostgresTaskStore
+from muse_loop.sqlite import SqliteTaskStore
 from muse_loop.scheduler import Scheduler
 
 
-def test_scheduler_skips_task_whose_dependency_is_unfinished(store: PostgresTaskStore):
+def test_scheduler_skips_task_whose_dependency_is_unfinished(store: SqliteTaskStore):
     budget = TaskBudget(max_tokens=100, max_duration_seconds=30, max_retries=1)
     store.create_task(
         task_id="LOOP-DEP-A",

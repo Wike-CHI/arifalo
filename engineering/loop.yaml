@@ -9,7 +9,7 @@ execution:
   max_parallel_tasks: 2
   require_task_acceptance: true
   persist_checkpoints: true
-  persist_state_in: postgresql
+  persist_state_in: sqlite
   lease_seconds: 120
 
 states:
