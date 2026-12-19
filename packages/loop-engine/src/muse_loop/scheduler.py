@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from muse_loop.models import ActorRole, EngineeringTask
-from muse_loop.postgres import ClaimError, PostgresTaskStore
+from muse_loop.sqlite import ClaimError, SqliteTaskStore
 
 
 class Scheduler:
-    def __init__(self, store: PostgresTaskStore, *, lease_seconds: int = 120) -> None:
+    def __init__(self, store: SqliteTaskStore, *, lease_seconds: int = 120) -> None:
         self.store = store
         self.lease_seconds = lease_seconds
 

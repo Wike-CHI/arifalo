@@ -1,40 +1,45 @@
+import sqlite3
 import threading
+from pathlib import Path
 
-import psycopg
 import pytest
 
 from muse_loop.models import TaskBudget
-from muse_loop.postgres import PostgresTaskStore
+from muse_loop.sqlite import SqliteTaskStore
 
 
-def test_postgres_is_the_real_backend(store: PostgresTaskStore, database_url: str):
-    with psycopg.connect(database_url) as conn:
-        version = conn.execute("SELECT version()").fetchone()[0]
+CORE_TABLES = (
+    "engineering_tasks",
+    "task_dependencies",
+    "agent_runs",
+    "task_checkpoints",
+    "task_events",
+    "verification_reports",
+    "failure_records",
+    "evidence_artifacts",
+    "feedback_records",
+    "product_metrics",
+    "budget_ledger",
+    "approval_requests",
+)
+
+
+def test_sqlite_is_the_real_backend(store: SqliteTaskStore, database_url: str):
+    assert Path(database_url).is_file()
+    with sqlite3.connect(database_url) as conn:
+        version = conn.execute("SELECT sqlite_version()").fetchone()[0]
         tables = {
             row[0]
             for row in conn.execute(
-                "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
             )
         }
-    assert "PostgreSQL" in version
-    for name in (
-        "engineering_tasks",
-        "task_dependencies",
-        "agent_runs",
-        "task_checkpoints",
-        "task_events",
-        "verification_reports",
-        "failure_records",
-        "evidence_artifacts",
-        "feedback_records",
-        "product_metrics",
-        "budget_ledger",
-        "approval_requests",
-    ):
+    assert version
+    for name in CORE_TABLES:
         assert name in tables
 
 
-def test_task_round_trip_survives_reconnect(store: PostgresTaskStore, database_url: str):
+def test_task_round_trip_survives_reconnect(store: SqliteTaskStore, database_url: str):
     created = store.create_task(
         task_id="LOOP-STORE-1",
         title="持久化",
@@ -47,7 +52,7 @@ def test_task_round_trip_survives_reconnect(store: PostgresTaskStore, database_u
         test_command=["python", "-m", "pytest", "-q"],
     )
     assert created.status == "BACKLOG"
-    other = PostgresTaskStore(database_url)
+    other = SqliteTaskStore(database_url)
     loaded = other.get_task("LOOP-STORE-1")
     assert loaded.title == "持久化"
     assert loaded.requirement_ids == ("REQ-1",)
@@ -55,7 +60,7 @@ def test_task_round_trip_survives_reconnect(store: PostgresTaskStore, database_u
     assert events[0]["event_type"] == "task.created"
 
 
-def test_task_events_are_append_only(store: PostgresTaskStore, database_url: str):
+def test_task_events_are_append_only(store: SqliteTaskStore, database_url: str):
     store.create_task(
         task_id="LOOP-STORE-2",
         title="事件",
@@ -70,20 +75,20 @@ def test_task_events_are_append_only(store: PostgresTaskStore, database_url: str
     store.append_event("LOOP-STORE-2", "task.planned", {"ok": True})
     events = store.list_events("LOOP-STORE-2")
     assert [item["event_version"] for item in events] == [1, 2]
-    with psycopg.connect(database_url) as conn:
+    with sqlite3.connect(database_url) as conn:
         with pytest.raises(Exception, match="只追加"):
             conn.execute(
-                "UPDATE task_events SET event_type = 'tampered' WHERE task_id = %s",
+                "UPDATE task_events SET event_type = 'tampered' WHERE task_id = ?",
                 ("LOOP-STORE-2",),
             )
             conn.commit()
         conn.rollback()
         with pytest.raises(Exception, match="只追加"):
-            conn.execute("DELETE FROM task_events WHERE task_id = %s", ("LOOP-STORE-2",))
+            conn.execute("DELETE FROM task_events WHERE task_id = ?", ("LOOP-STORE-2",))
             conn.commit()
 
 
-def test_claim_uses_lease_and_optimistic_lock(store: PostgresTaskStore):
+def test_claim_uses_lease_and_optimistic_lock(store: SqliteTaskStore):
     store.create_task(
         task_id="LOOP-STORE-3",
         title="领取",
@@ -114,7 +119,7 @@ def test_claim_uses_lease_and_optimistic_lock(store: PostgresTaskStore):
         )
 
 
-def test_two_workers_cannot_claim_the_same_ready_task(store: PostgresTaskStore, database_url: str):
+def test_two_workers_cannot_claim_the_same_ready_task(store: SqliteTaskStore, database_url: str):
     store.create_task(
         task_id="LOOP-STORE-4",
         title="并发领取",
@@ -132,7 +137,7 @@ def test_two_workers_cannot_claim_the_same_ready_task(store: PostgresTaskStore, 
     errors: list[str] = []
 
     def worker(name: str) -> None:
-        local = PostgresTaskStore(database_url)
+        local = SqliteTaskStore(database_url)
         try:
             claimed = local.claim_task(
                 "LOOP-STORE-4",

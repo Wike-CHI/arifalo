@@ -1,15 +1,16 @@
-"""PostgreSQL 任务存储。当前状态放关系表，历史事件只追加。"""
+"""SQLite 任务存储。当前状态放关系表，历史事件只追加。"""
 
 from __future__ import annotations
 
+import json
+import sqlite3
 import uuid
-from datetime import datetime
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from importlib.resources import files
-from typing import Any
-
-import psycopg
-from psycopg.rows import dict_row
-from psycopg.types.json import Jsonb
+from pathlib import Path
+from typing import Any, Iterator
+from urllib.parse import unquote, urlparse
 
 from muse_loop.gates import TransitionContext, check_transition_gates
 from muse_loop.models import (
@@ -37,28 +38,126 @@ RESET_TABLES = (
     "engineering_tasks",
 )
 
+EVENT_TRIGGERS_SQL = """
+CREATE TRIGGER IF NOT EXISTS task_events_no_update
+BEFORE UPDATE ON task_events
+BEGIN
+    SELECT RAISE(ABORT, 'task_events 是只追加日志，禁止修改或删除');
+END;
+
+CREATE TRIGGER IF NOT EXISTS task_events_no_delete
+BEFORE DELETE ON task_events
+BEGIN
+    SELECT RAISE(ABORT, 'task_events 是只追加日志，禁止修改或删除');
+END;
+"""
+
 
 class ClaimError(RuntimeError):
     """领取失败：版本冲突、状态不对，或租约仍被别人持有。"""
 
 
-class PostgresTaskStore:
+def resolve_sqlite_path(dsn: str) -> str:
+    """把文件路径或 sqlite URL 收成 SQLite 能打开的路径。"""
+    value = dsn.strip()
+    if value in {":memory:", "sqlite:///:memory:", "sqlite://:memory:"}:
+        return ":memory:"
+    if value.startswith("sqlite:"):
+        parsed = urlparse(value)
+        path = unquote(parsed.path)
+        if parsed.netloc and parsed.netloc not in {"", "localhost"}:
+            path = f"/{parsed.netloc}{path}"
+        if path.startswith("/") and len(path) > 2 and path[2] == ":":
+            path = path[1:]
+        if path in {"", "/"}:
+            raise ValueError(f"SQLite 路径无效: {dsn}")
+        return path
+    if "://" in value:
+        raise ValueError(f"循环引擎只接受 SQLite 路径或 sqlite URL，收到: {dsn}")
+    return value
+
+
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def to_iso(value: datetime) -> str:
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def from_iso(value: Any) -> datetime | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, datetime):
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value
+    text = str(value).replace("Z", "+00:00")
+    parsed = datetime.fromisoformat(text)
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=timezone.utc)
+    return parsed
+
+
+def dump_json(value: Any) -> str | None:
+    if value is None:
+        return None
+    return json.dumps(value, ensure_ascii=False)
+
+
+def load_json(value: Any, default: Any = None) -> Any:
+    if value is None or value == "":
+        return default
+    if isinstance(value, (dict, list)):
+        return value
+    return json.loads(value)
+
+
+def row_to_dict(row: sqlite3.Row | None) -> dict[str, Any] | None:
+    if row is None:
+        return None
+    return {key: row[key] for key in row.keys()}
+
+
+class SqliteTaskStore:
     def __init__(self, dsn: str) -> None:
         self.dsn = dsn
+        self.path = resolve_sqlite_path(dsn)
 
-    def connect(self) -> psycopg.Connection:
-        return psycopg.connect(self.dsn, row_factory=dict_row)
+    @contextmanager
+    def connect(self) -> Iterator[sqlite3.Connection]:
+        if self.path != ":memory:":
+            Path(self.path).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(self.path, timeout=30.0)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("PRAGMA busy_timeout = 30000")
+        if self.path != ":memory:":
+            conn.execute("PRAGMA journal_mode = WAL")
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
 
     def migrate(self) -> None:
         sql = files("muse_loop").joinpath("sql/001_init.sql").read_text(encoding="utf-8")
         with self.connect() as conn:
-            conn.execute(sql)
-            conn.commit()
+            conn.executescript(sql)
+            conn.execute("PRAGMA foreign_keys = ON")
 
     def reset_for_tests(self) -> None:
         with self.connect() as conn:
-            conn.execute("TRUNCATE " + ", ".join(RESET_TABLES) + " CASCADE")
-            conn.commit()
+            conn.execute("DROP TRIGGER IF EXISTS task_events_no_update")
+            conn.execute("DROP TRIGGER IF EXISTS task_events_no_delete")
+            for table in RESET_TABLES:
+                conn.execute(f"DELETE FROM {table}")
+            conn.executescript(EVENT_TRIGGERS_SQL)
 
     def create_task(
         self,
@@ -76,14 +175,17 @@ class PostgresTaskStore:
         workspace_path: str | None = None,
         status: str = "BACKLOG",
     ) -> EngineeringTask:
+        now = to_iso(utc_now())
         with self.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             conn.execute(
                 """
                 INSERT INTO engineering_tasks (
                     id, title, description, source, priority, requirement_ids,
-                    acceptance_criteria, status, budget, workspace_path, test_command
+                    acceptance_criteria, status, budget, workspace_path, test_command,
+                    created_at, updated_at
                 ) VALUES (
-                    %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
                 )
                 """,
                 (
@@ -92,50 +194,57 @@ class PostgresTaskStore:
                     description,
                     source,
                     priority,
-                    Jsonb(list(requirement_ids)),
-                    Jsonb(list(acceptance_criteria)),
+                    dump_json(list(requirement_ids)),
+                    dump_json(list(acceptance_criteria)),
                     status,
-                    Jsonb(budget.to_dict()),
+                    dump_json(budget.to_dict()),
                     workspace_path,
-                    Jsonb(list(test_command)),
+                    dump_json(list(test_command)),
+                    now,
+                    now,
                 ),
             )
             for depends_on in dependencies:
                 conn.execute(
-                    "INSERT INTO task_dependencies (task_id, depends_on_id) VALUES (%s, %s)",
+                    "INSERT INTO task_dependencies (task_id, depends_on_id) VALUES (?, ?)",
                     (task_id, depends_on),
                 )
             self._append_event(conn, task_id, "task.created", {"status": status, "title": title})
-            conn.commit()
         return self.get_task(task_id)
 
     def get_task(self, task_id: str) -> EngineeringTask:
         with self.connect() as conn:
-            row = conn.execute("SELECT * FROM engineering_tasks WHERE id = %s", (task_id,)).fetchone()
+            row = row_to_dict(
+                conn.execute("SELECT * FROM engineering_tasks WHERE id = ?", (task_id,)).fetchone()
+            )
             if row is None:
                 raise KeyError(f"任务不存在: {task_id}")
             deps = conn.execute(
-                "SELECT depends_on_id FROM task_dependencies WHERE task_id = %s ORDER BY depends_on_id",
+                "SELECT depends_on_id FROM task_dependencies WHERE task_id = ? ORDER BY depends_on_id",
                 (task_id,),
             ).fetchall()
         return self._task_from_row(row, tuple(item["depends_on_id"] for item in deps))
 
     def list_ready_tasks(self) -> list[EngineeringTask]:
+        now = to_iso(utc_now())
         with self.connect() as conn:
             rows = conn.execute(
                 """
                 SELECT * FROM engineering_tasks
                 WHERE status = 'READY'
-                  AND (lease_owner IS NULL OR lease_expires_at IS NULL OR lease_expires_at < NOW())
+                  AND (lease_owner IS NULL OR lease_expires_at IS NULL OR lease_expires_at < ?)
                 ORDER BY CASE priority
                     WHEN 'P0' THEN 0 WHEN 'P1' THEN 1 WHEN 'P2' THEN 2 ELSE 3
                 END, created_at
-                """
+                """,
+                (now,),
             ).fetchall()
             tasks = []
-            for row in rows:
+            for raw in rows:
+                row = row_to_dict(raw)
+                assert row is not None
                 deps = conn.execute(
-                    "SELECT depends_on_id FROM task_dependencies WHERE task_id = %s",
+                    "SELECT depends_on_id FROM task_dependencies WHERE task_id = ?",
                     (row["id"],),
                 ).fetchall()
                 tasks.append(self._task_from_row(row, tuple(item["depends_on_id"] for item in deps)))
@@ -144,10 +253,11 @@ class PostgresTaskStore:
     def dependencies_satisfied(self, task: EngineeringTask) -> bool:
         if not task.dependencies:
             return True
+        placeholders = ", ".join("?" for _ in task.dependencies)
         with self.connect() as conn:
             rows = conn.execute(
-                "SELECT id, status FROM engineering_tasks WHERE id = ANY(%s)",
-                (list(task.dependencies),),
+                f"SELECT id, status FROM engineering_tasks WHERE id IN ({placeholders})",
+                list(task.dependencies),
             ).fetchall()
         found = {row["id"]: row["status"] for row in rows}
         return all(found.get(dep) in {"COMPLETED", "CLOSED"} for dep in task.dependencies)
@@ -160,29 +270,34 @@ class PostgresTaskStore:
         expected_version: int,
         lease_seconds: int = 120,
     ) -> EngineeringTask:
+        now = utc_now()
+        expires = to_iso(now + timedelta(seconds=lease_seconds))
+        stamp = to_iso(now)
         with self.connect() as conn:
-            row = conn.execute(
-                """
-                UPDATE engineering_tasks
-                SET lease_owner = %s,
-                    lease_expires_at = NOW() + (%s * INTERVAL '1 second'),
-                    version = version + 1,
-                    updated_at = NOW()
-                WHERE id = %s
-                  AND status = 'READY'
-                  AND version = %s
-                  AND (
-                        lease_owner IS NULL
-                        OR lease_expires_at IS NULL
-                        OR lease_expires_at < NOW()
-                        OR lease_owner = %s
-                  )
-                RETURNING *
-                """,
-                (worker_id, lease_seconds, task_id, expected_version, worker_id),
-            ).fetchone()
+            conn.execute("BEGIN IMMEDIATE")
+            row = row_to_dict(
+                conn.execute(
+                    """
+                    UPDATE engineering_tasks
+                    SET lease_owner = ?,
+                        lease_expires_at = ?,
+                        version = version + 1,
+                        updated_at = ?
+                    WHERE id = ?
+                      AND status = 'READY'
+                      AND version = ?
+                      AND (
+                            lease_owner IS NULL
+                            OR lease_expires_at IS NULL
+                            OR lease_expires_at < ?
+                            OR lease_owner = ?
+                      )
+                    RETURNING *
+                    """,
+                    (worker_id, expires, stamp, task_id, expected_version, stamp, worker_id),
+                ).fetchone()
+            )
             if row is None:
-                conn.rollback()
                 raise ClaimError(f"任务 {task_id} 领取失败，版本或租约已变化")
             self._append_event(
                 conn,
@@ -190,7 +305,6 @@ class PostgresTaskStore:
                 "task.claimed",
                 {"workerId": worker_id, "version": row["version"]},
             )
-            conn.commit()
         return self.get_task(task_id)
 
     def transition(
@@ -209,23 +323,35 @@ class PostgresTaskStore:
         check_transition_gates(task, nxt, context)
         repair_attempts = task.repair_attempts + (1 if nxt == "REPAIRING" else 0)
         clear_lease = nxt in {"COMPLETED", "FAILED", "BLOCKED", "CANCELLED", "CLOSED", "READY"}
+        stamp = to_iso(utc_now())
         with self.connect() as conn:
-            row = conn.execute(
-                """
-                UPDATE engineering_tasks
-                SET status = %s,
-                    repair_attempts = %s,
-                    version = version + 1,
-                    lease_owner = CASE WHEN %s THEN NULL ELSE lease_owner END,
-                    lease_expires_at = CASE WHEN %s THEN NULL ELSE lease_expires_at END,
-                    updated_at = NOW()
-                WHERE id = %s AND version = %s AND status = %s
-                RETURNING *
-                """,
-                (nxt, repair_attempts, clear_lease, clear_lease, task_id, expected_version, task.status),
-            ).fetchone()
+            conn.execute("BEGIN IMMEDIATE")
+            row = row_to_dict(
+                conn.execute(
+                    """
+                    UPDATE engineering_tasks
+                    SET status = ?,
+                        repair_attempts = ?,
+                        version = version + 1,
+                        lease_owner = CASE WHEN ? THEN NULL ELSE lease_owner END,
+                        lease_expires_at = CASE WHEN ? THEN NULL ELSE lease_expires_at END,
+                        updated_at = ?
+                    WHERE id = ? AND version = ? AND status = ?
+                    RETURNING *
+                    """,
+                    (
+                        nxt,
+                        repair_attempts,
+                        1 if clear_lease else 0,
+                        1 if clear_lease else 0,
+                        stamp,
+                        task_id,
+                        expected_version,
+                        task.status,
+                    ),
+                ).fetchone()
+            )
             if row is None:
-                conn.rollback()
                 raise ClaimError(f"任务 {task_id} 状态更新失败，版本已变化")
             self._append_event(
                 conn,
@@ -240,21 +366,21 @@ class PostgresTaskStore:
             )
             if nxt == "COMPLETED":
                 self._append_event(conn, task_id, "task.completed", {"commitSha": task.current_commit_sha})
-            conn.commit()
         return self.get_task(task_id)
 
     def set_commit_sha(self, task_id: str, commit_sha: str) -> EngineeringTask:
+        stamp = to_iso(utc_now())
         with self.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             conn.execute(
                 """
                 UPDATE engineering_tasks
-                SET current_commit_sha = %s, version = version + 1, updated_at = NOW()
-                WHERE id = %s
+                SET current_commit_sha = ?, version = version + 1, updated_at = ?
+                WHERE id = ?
                 """,
-                (commit_sha, task_id),
+                (commit_sha, stamp, task_id),
             )
             self._append_event(conn, task_id, "task.commit_updated", {"commitSha": commit_sha})
-            conn.commit()
         return self.get_task(task_id)
 
     def append_event(
@@ -265,8 +391,8 @@ class PostgresTaskStore:
         run_id: str | None = None,
     ) -> None:
         with self.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             self._append_event(conn, task_id, event_type, payload or {}, run_id)
-            conn.commit()
 
     def list_events(self, task_id: str) -> list[dict[str, Any]]:
         with self.connect() as conn:
@@ -274,12 +400,18 @@ class PostgresTaskStore:
                 """
                 SELECT id, task_id, run_id, event_type, event_version, payload, created_at
                 FROM task_events
-                WHERE task_id = %s
+                WHERE task_id = ?
                 ORDER BY event_version
                 """,
                 (task_id,),
             ).fetchall()
-        return [dict(row) for row in rows]
+        events = []
+        for raw in rows:
+            item = row_to_dict(raw)
+            assert item is not None
+            item["payload"] = load_json(item["payload"], {})
+            events.append(item)
+        return events
 
     def save_run(
         self,
@@ -293,13 +425,15 @@ class PostgresTaskStore:
         changed_files: tuple[str, ...] | list[str],
         usage: dict[str, Any],
     ) -> None:
+        stamp = to_iso(utc_now())
         with self.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             conn.execute(
                 """
                 INSERT INTO agent_runs (
                     id, task_id, adapter_name, status, workspace_path, commit_sha,
                     changed_files, usage, finished_at
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     run_id,
@@ -308,8 +442,9 @@ class PostgresTaskStore:
                     status,
                     workspace_path,
                     commit_sha,
-                    Jsonb(list(changed_files)),
-                    Jsonb(usage),
+                    dump_json(list(changed_files)),
+                    dump_json(usage),
+                    stamp,
                 ),
             )
             self._append_event(
@@ -319,17 +454,17 @@ class PostgresTaskStore:
                 {"runId": run_id, "status": status, "commitSha": commit_sha},
                 run_id,
             )
-            conn.commit()
 
     def save_evidence(self, record: EvidenceRecord, run_id: str | None = None) -> EvidenceRecord:
         evidence_id = record.evidence_id or str(uuid.uuid4())
         with self.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             conn.execute(
                 """
                 INSERT INTO evidence_artifacts (
                     id, task_id, run_id, kind, source, command, exit_code,
                     stdout, stderr, commit_sha, payload
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     evidence_id,
@@ -337,12 +472,12 @@ class PostgresTaskStore:
                     run_id,
                     record.kind,
                     record.source,
-                    Jsonb(list(record.command) if record.command else None),
+                    dump_json(list(record.command) if record.command else None),
                     record.exit_code,
                     record.stdout,
                     record.stderr,
                     record.commit_sha,
-                    Jsonb(record.payload),
+                    dump_json(record.payload),
                 ),
             )
             event_type = "test.passed" if record.kind == "test" and record.exit_code == 0 else (
@@ -355,7 +490,6 @@ class PostgresTaskStore:
                 {"evidenceId": evidence_id, "kind": record.kind, "commitSha": record.commit_sha},
                 run_id,
             )
-            conn.commit()
         return EvidenceRecord(
             task_id=record.task_id,
             kind=record.kind,
@@ -374,14 +508,16 @@ class PostgresTaskStore:
             rows = conn.execute(
                 """
                 SELECT * FROM evidence_artifacts
-                WHERE task_id = %s
+                WHERE task_id = ?
                 ORDER BY created_at, id
                 """,
                 (task_id,),
             ).fetchall()
         records = []
-        for row in rows:
-            command = row["command"]
+        for raw in rows:
+            row = row_to_dict(raw)
+            assert row is not None
+            command = load_json(row["command"])
             records.append(
                 EvidenceRecord(
                     task_id=row["task_id"],
@@ -392,7 +528,7 @@ class PostgresTaskStore:
                     stdout=row["stdout"] or "",
                     stderr=row["stderr"] or "",
                     commit_sha=row["commit_sha"],
-                    payload=row["payload"] or {},
+                    payload=load_json(row["payload"], {}),
                     evidence_id=str(row["id"]),
                 )
             )
@@ -410,20 +546,21 @@ class PostgresTaskStore:
             for item in report.checks
         ]
         with self.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             conn.execute(
                 """
                 INSERT INTO verification_reports (
                     id, task_id, verdict, checks, regression_risk,
                     unresolved_issues, verified_commit_sha
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     report_id,
                     report.task_id,
                     report.verdict,
-                    Jsonb(checks),
+                    dump_json(checks),
                     report.regression_risk,
-                    Jsonb(list(report.unresolved_issues)),
+                    dump_json(list(report.unresolved_issues)),
                     report.verified_commit_sha,
                 ),
             )
@@ -438,7 +575,6 @@ class PostgresTaskStore:
                 event,
                 {"reportId": report_id, "verifiedCommitSha": report.verified_commit_sha},
             )
-            conn.commit()
         return VerificationReport(
             task_id=report.task_id,
             verdict=report.verdict,
@@ -455,13 +591,15 @@ class PostgresTaskStore:
             rows = conn.execute(
                 """
                 SELECT * FROM verification_reports
-                WHERE task_id = %s
+                WHERE task_id = ?
                 ORDER BY created_at, id
                 """,
                 (task_id,),
             ).fetchall()
         reports = []
-        for row in rows:
+        for raw in rows:
+            row = row_to_dict(raw)
+            assert row is not None
             checks = tuple(
                 VerificationCheck(
                     name=item["name"],
@@ -469,19 +607,18 @@ class PostgresTaskStore:
                     evidence_ref=item.get("evidenceRef"),
                     reason=item.get("reason"),
                 )
-                for item in row["checks"]
+                for item in load_json(row["checks"], [])
             )
+            created = row["created_at"]
             reports.append(
                 VerificationReport(
                     task_id=row["task_id"],
                     verdict=row["verdict"],
                     checks=checks,
                     regression_risk=row["regression_risk"],
-                    unresolved_issues=tuple(row["unresolved_issues"] or []),
+                    unresolved_issues=tuple(load_json(row["unresolved_issues"], [])),
                     verified_commit_sha=row["verified_commit_sha"],
-                    created_at=row["created_at"].isoformat()
-                    if isinstance(row["created_at"], datetime)
-                    else str(row["created_at"]),
+                    created_at=created.isoformat() if isinstance(created, datetime) else str(created),
                     report_id=str(row["id"]),
                 )
             )
@@ -506,45 +643,45 @@ class PostgresTaskStore:
 
     def _append_event(
         self,
-        conn: psycopg.Connection,
+        conn: sqlite3.Connection,
         task_id: str,
         event_type: str,
         payload: dict[str, Any],
         run_id: str | None = None,
     ) -> None:
         current = conn.execute(
-            "SELECT COALESCE(MAX(event_version), 0) AS version FROM task_events WHERE task_id = %s",
+            "SELECT COALESCE(MAX(event_version), 0) AS version FROM task_events WHERE task_id = ?",
             (task_id,),
         ).fetchone()
         version = int(current["version"]) + 1
         conn.execute(
             """
             INSERT INTO task_events (id, task_id, run_id, event_type, event_version, payload)
-            VALUES (%s, %s, %s, %s, %s, %s)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (str(uuid.uuid4()), task_id, run_id, event_type, version, Jsonb(payload)),
+            (str(uuid.uuid4()), task_id, run_id, event_type, version, dump_json(payload)),
         )
 
     def _task_from_row(self, row: dict[str, Any], dependencies: tuple[str, ...]) -> EngineeringTask:
-        command = row["test_command"] or []
+        command = load_json(row["test_command"], [])
         return EngineeringTask(
             id=row["id"],
             title=row["title"],
             description=row["description"],
             source=row["source"],
             priority=row["priority"],
-            requirement_ids=tuple(row["requirement_ids"] or []),
-            acceptance_criteria=tuple(row["acceptance_criteria"] or []),
+            requirement_ids=tuple(load_json(row["requirement_ids"], [])),
+            acceptance_criteria=tuple(load_json(row["acceptance_criteria"], [])),
             dependencies=dependencies,
             status=row["status"],
-            budget=TaskBudget.from_dict(row["budget"]),
+            budget=TaskBudget.from_dict(load_json(row["budget"], {})),
             repair_attempts=row["repair_attempts"],
             version=row["version"],
             lease_owner=row["lease_owner"],
-            lease_expires_at=row["lease_expires_at"],
+            lease_expires_at=from_iso(row["lease_expires_at"]),
             current_commit_sha=row["current_commit_sha"],
             workspace_path=row["workspace_path"],
             test_command=tuple(command),
             tokens_used=row["tokens_used"],
-            created_at=row["created_at"],
+            created_at=from_iso(row["created_at"]),
         )

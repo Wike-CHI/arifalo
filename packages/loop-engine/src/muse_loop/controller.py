@@ -14,7 +14,7 @@ from muse_loop.models import (
     TaskBudget,
     VerificationInput,
 )
-from muse_loop.postgres import PostgresTaskStore
+from muse_loop.sqlite import SqliteTaskStore
 from muse_loop.scheduler import Scheduler
 from muse_loop.test_runner import TestRunner
 from muse_loop.verification import IndependentVerificationGate
@@ -31,7 +31,7 @@ class LoopResult:
 class LoopController:
     def __init__(
         self,
-        store: PostgresTaskStore,
+        store: SqliteTaskStore,
         adapter: CodingAgentAdapter,
         runner: TestRunner | None = None,
         verifier: IndependentVerificationGate | None = None,

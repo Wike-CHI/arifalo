@@ -4,7 +4,7 @@
 
 包含：
 
-- PostgreSQL 任务存储和只追加事件
+- SQLite 任务存储和只追加事件
 - V0.2 状态机、门禁和带租约的调度
 - Coding Agent 适配器接口，以及能在独立工作区改代码的本地实现
 - 自动 Test Runner
