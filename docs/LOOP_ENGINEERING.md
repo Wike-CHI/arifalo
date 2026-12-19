@@ -61,7 +61,7 @@ Planner 输出任务图：依赖、输入输出、修改范围、验收条件、
 
 ### 调度
 
-第一版用 PostgreSQL 做任务持久化和领取，Worker 执行，`lease` 防止两个 Worker 同时领走同一任务，失败任务可以重新入队。暂时不引入 Redis、Kafka、Temporal。
+第一版用 SQLite 做任务持久化和领取，Worker 执行，`lease` 防止两个 Worker 同时领走同一任务，失败任务可以重新入队。暂时不引入 Redis、Kafka、Temporal。循环引擎使用本地 SQLite 文件，不需要单独安装或启动数据库服务。
 
 ## 四、任务状态机
 
@@ -134,7 +134,7 @@ Checkpoint 只保存可执行状态、已完成操作、证据和下一步，不
 
 ## 八、数据库
 
-首版任务、事件、证据、反馈和预算放在同一个 PostgreSQL 里。当前状态用关系表快速查询，历史用只追加事件日志。不做完整 Event Sourcing 框架。
+首版任务、事件、证据、反馈和预算放在同一个 SQLite 文件里。当前状态用关系表快速查询，历史用只追加事件日志。不做完整 Event Sourcing 框架。
 
 核心表：
 
@@ -185,7 +185,7 @@ LOOP-015 到 LOOP-021：反馈采集与分类、优先级、产品指标、回�
 
 已经实现：
 
-- PostgreSQL 表结构和持久化
+- SQLite 表结构和持久化
 - V0.2 状态机、门禁、依赖检查、租约和乐观锁
 - Coding Agent 适配器接口和本地工作区实现
 - 自动 Test Runner
@@ -203,7 +203,7 @@ LOOP-015 到 LOOP-021：反馈采集与分类、优先级、产品指标、回�
 
 ## 十二、建议技术栈
 
-API 用 FastAPI，数据库和队列先用 PostgreSQL，调度用 Python Worker，工作流先用自建有限状态机。音频和证据文件以后放到兼容 S3 的存储。观测以后接 OpenTelemetry。任务变多、补偿变复杂之后，再评估 Temporal。
+API 用 FastAPI，循环引擎的任务库用 SQLite，调度用 Python Worker，工作流先用自建有限状态机。音频和证据文件以后放到兼容 S3 的存储。观测以后接 OpenTelemetry。任务变多、补偿变复杂之后，再评估 Temporal。产品作品库是否使用 PostgreSQL，仍留给 MUSE-002。
 
 ## 十三、第一版边界
 

@@ -13,6 +13,6 @@ jobs:
         with:
           python-version: "3.12"
       - name: 系统依赖
-        run: sudo apt-get update && sudo apt-get install -y libsndfile1 postgresql postgresql-contrib
+        run: sudo apt-get update && sudo apt-get install -y libsndfile1
       - name: 测试与合成验证
         run: scripts/ci.sh

@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from muse_loop.models import EvidenceRecord, ExecutionResult, TestRunResult, VerificationReport
-from muse_loop.postgres import PostgresTaskStore
+from muse_loop.sqlite import SqliteTaskStore
 
 
 class EvidenceStore:
-    def __init__(self, store: PostgresTaskStore) -> None:
+    def __init__(self, store: SqliteTaskStore) -> None:
         self.store = store
 
     def record_execution(self, task_id: str, result: ExecutionResult) -> EvidenceRecord:
