@@ -5,4 +5,8 @@ __pycache__/
 *.egg-info/
 .mypy_cache/
 evaluations/audio/generated/
+.muse/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
 .DS_Store

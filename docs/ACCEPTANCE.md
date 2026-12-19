@@ -37,7 +37,7 @@
 | MUSE-001 | 工程骨架可以验收 | 文档、ADR、测试和 `scripts/ci.sh` 都在仓库里，测试能在本地跑通 |
 | MUSE-004 产品引擎 | BLOCKED | 产品里的音高工具还没做 |
 | MUSE-004 可行性 | 合成音频 PASS，真实人声 BLOCKED | 见可行性报告。报告自己写明不能宣称真实人声通过 |
-| LOOP-001 到 LOOP-007 | Phase 1 闭环可以验收 | 真实 PostgreSQL 上的正向任务能到 COMPLETED；测试失败、缺证据和提交漂移会被拦住 |
+| LOOP-001 到 LOOP-007 | Phase 1 闭环可以验收 | 真实 SQLite 上的正向任务能到 COMPLETED；测试失败、缺证据和提交漂移会被拦住 |
 
 ## 听音功能的最低证据
 

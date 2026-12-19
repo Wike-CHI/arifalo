@@ -19,7 +19,6 @@ dependencies = [
   "resampy>=0.4.2,<0.4.3",
   "setuptools>=68,<81",
   "PyYAML>=6",
-  "psycopg[binary]>=3.2",
 ]
 
 [project.optional-dependencies]

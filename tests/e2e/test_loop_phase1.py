@@ -5,7 +5,7 @@ import pytest
 from muse_loop.controller import LoopController
 from muse_loop.local_adapter import LocalCodingAdapter
 from muse_loop.models import ActorRole, TaskBudget
-from muse_loop.postgres import PostgresTaskStore
+from muse_loop.sqlite import SqliteTaskStore
 from muse_loop.workspace import commit_all, current_commit_sha, init_workspace_repo
 
 
@@ -44,14 +44,14 @@ def _seed_workspace(root: Path, implementation: str) -> Path:
     return workspace
 
 
-def _controller(store: PostgresTaskStore, implementation: str) -> LoopController:
+def _controller(store: SqliteTaskStore, implementation: str) -> LoopController:
     return LoopController(
         store=store,
         adapter=LocalCodingAdapter(implementation_command=["python", "implement.py"]),
     )
 
 
-def test_positive_closed_loop_reaches_completed(store: PostgresTaskStore, tmp_path: Path):
+def test_positive_closed_loop_reaches_completed(store: SqliteTaskStore, tmp_path: Path):
     workspace = _seed_workspace(tmp_path, POSITIVE_IMPL)
     controller = _controller(store, POSITIVE_IMPL)
     task = controller.create_task(
@@ -79,7 +79,7 @@ def test_positive_closed_loop_reaches_completed(store: PostgresTaskStore, tmp_pa
     assert "def add" in (workspace / "src" / "calc.py").read_text(encoding="utf-8")
 
 
-def test_failing_tests_cannot_be_marked_completed(store: PostgresTaskStore, tmp_path: Path):
+def test_failing_tests_cannot_be_marked_completed(store: SqliteTaskStore, tmp_path: Path):
     workspace = _seed_workspace(tmp_path, NEGATIVE_IMPL)
     controller = _controller(store, NEGATIVE_IMPL)
     task = controller.create_task(
@@ -101,7 +101,7 @@ def test_failing_tests_cannot_be_marked_completed(store: PostgresTaskStore, tmp_
     assert tests[-1].exit_code != 0
 
 
-def test_illegal_transition_is_rejected(store: PostgresTaskStore, tmp_path: Path):
+def test_illegal_transition_is_rejected(store: SqliteTaskStore, tmp_path: Path):
     workspace = _seed_workspace(tmp_path, POSITIVE_IMPL)
     controller = _controller(store, POSITIVE_IMPL)
     task = controller.create_task(
@@ -118,7 +118,7 @@ def test_illegal_transition_is_rejected(store: PostgresTaskStore, tmp_path: Path
     assert store.get_task(task.id).status == "BACKLOG"
 
 
-def test_missing_evidence_blocks_verifying_and_completed(store: PostgresTaskStore, tmp_path: Path):
+def test_missing_evidence_blocks_verifying_and_completed(store: SqliteTaskStore, tmp_path: Path):
     workspace = _seed_workspace(tmp_path, POSITIVE_IMPL)
     controller = _controller(store, POSITIVE_IMPL)
     task = controller.create_task(
@@ -143,7 +143,7 @@ def test_missing_evidence_blocks_verifying_and_completed(store: PostgresTaskStor
     assert store.get_task(task.id).status == "TESTING"
 
 
-def test_commit_sha_drift_after_verification_blocks_completed(store: PostgresTaskStore, tmp_path: Path):
+def test_commit_sha_drift_after_verification_blocks_completed(store: SqliteTaskStore, tmp_path: Path):
     workspace = _seed_workspace(tmp_path, POSITIVE_IMPL)
     controller = _controller(store, POSITIVE_IMPL)
     task = controller.create_task(
@@ -176,7 +176,7 @@ def test_commit_sha_drift_after_verification_blocks_completed(store: PostgresTas
     assert report.verified_commit_sha != drifted
 
 
-def test_coding_agent_cannot_unblock(store: PostgresTaskStore, tmp_path: Path):
+def test_coding_agent_cannot_unblock(store: SqliteTaskStore, tmp_path: Path):
     workspace = _seed_workspace(tmp_path, POSITIVE_IMPL)
     controller = _controller(store, POSITIVE_IMPL)
     task = controller.create_task(

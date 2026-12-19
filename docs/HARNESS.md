@@ -50,7 +50,7 @@ MUSE-004 的代码是算法验证，还不是这些工具的产品实现。接�
 
 | 模块 | 职责 |
 |---|---|
-| Task Store | PostgreSQL 中的任务、依赖和只追加事件 |
+| Task Store | SQLite 中的任务、依赖和只追加事件 |
 | Scheduler | 依赖检查、租约领取、版本号乐观锁 |
 | Coding Adapter | 统一执行接口。当前有本地工作区实现 |
 | Test Runner | 在任务工作区跑真实测试命令 |

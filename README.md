@@ -16,17 +16,16 @@
 
 ## 现在就能运行
 
-需要 Python 3.11 或 3.12、`libsndfile`，以及本机可连接的 PostgreSQL。不需要付费的转写服务。
+需要 Python 3.11 或 3.12，以及 `libsndfile`。循环引擎把任务存在本地 SQLite 文件里，不需要单独安装或启动数据库服务。不需要付费的转写服务。
 
 ```bash
 scripts/bootstrap.sh
-scripts/ensure_postgres.sh
 source .venv/bin/activate
 python -m pytest
 python evaluations/audio/run_feasibility.py
 ```
 
-`scripts/ci.sh` 会安装依赖、确认 PostgreSQL、跑测试，并重新生成验证报告。检查脚本同时放在 `.github/workflows/ci.yml` 和 `.depot/workflows/ci.yml`。
+`scripts/ci.sh` 会安装依赖、跑测试，并重新生成验证报告。检查脚本同时放在 `.github/workflows/ci.yml` 和 `.depot/workflows/ci.yml`。
 
 生成的 MIDI 示例在 `evaluations/audio/examples/`。波形文件在 `evaluations/audio/generated/`，不提交进仓库，脚本会重新生成。
 
