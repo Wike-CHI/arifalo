@@ -1,0 +1,33 @@
+version: "0.2"
+
+adr:
+  # Coding Agent 不得把 Proposed 改成 Accepted。
+  agent_may_mark_accepted: false
+
+audio:
+  record_without_consent: false
+  train_on_user_audio_without_consent: false
+  overwrite_original: false
+  synthetic_result_counts_as_human_verification: false
+
+money:
+  paid_services: approval_required
+  production_deploy: approval_required
+
+repositories:
+  do_not_modify:
+    - Wike-CHI/music-agent
+
+verification:
+  mock_is_not_final_evidence: true
+  agent_self_report_is_not_final_evidence: true
+  coding_agent_may_edit_acceptance: false
+  deleting_failing_tests_is_not_a_fix: true
+  stale_commit_verification_is_invalid: true
+  completion_requires_evidence: true
+  completion_requires_matching_commit_sha: true
+
+loop:
+  blocked_release_requires_human: true
+  coding_agent_cannot_mark_completed: true
+  events_are_append_only: true
