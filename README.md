@@ -27,6 +27,15 @@ python evaluations/audio/run_feasibility.py
 
 `scripts/ci.sh` 会安装依赖、跑测试，并重新生成验证报告。检查脚本同时放在 `.github/workflows/ci.yml` 和 `.depot/workflows/ci.yml`。
 
+本地 MVP 核心流程：
+
+```bash
+scripts/bootstrap.sh
+scripts/run_mvp.sh
+```
+
+然后打开 `http://127.0.0.1:8000`。录音只在按下开始之后进行。默认音乐教练走本地工具循环，不调用付费模型。音乐智能体 SDK 的比较见 [docs/MUSIC_AGENT_SDK.md](docs/MUSIC_AGENT_SDK.md)。
+
 生成的 MIDI 示例在 `evaluations/audio/examples/`。波形文件在 `evaluations/audio/generated/`，不提交进仓库，脚本会重新生成。
 
 ## 文档
