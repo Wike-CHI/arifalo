@@ -25,6 +25,10 @@ def test_loop_and_policy_keep_the_safety_switches():
     assert policy["adr"]["agent_may_mark_accepted"] is False
     assert policy["audio"]["synthetic_result_counts_as_human_verification"] is False
     assert "Wike-CHI/music-agent" in policy["repositories"]["do_not_modify"]
+    assert policy["verification"]["coding_agent_may_edit_acceptance"] is False
+    assert policy["verification"]["stale_commit_verification_is_invalid"] is True
+    assert policy["loop"]["blocked_release_requires_human"] is True
+    assert loop["gates"]["completed_requires_matching_commit_sha"] is True
 
 
 def test_chat_transcript_was_not_committed():
@@ -36,6 +40,16 @@ def test_chat_transcript_was_not_committed():
         if "chatgpt" in name or "conversation" in name:
             banned.append(path)
     assert banned == []
+
+
+def test_loop_tasks_are_separate_from_muse_tasks():
+    loop_files = sorted((ROOT / "engineering" / "tasks").glob("LOOP-*.md"))
+    muse_files = sorted((ROOT / "engineering" / "tasks").glob("MUSE-*.md"))
+    assert [path.name for path in loop_files] == [f"LOOP-{index:03d}.md" for index in range(1, 22)]
+    assert [path.name for path in muse_files] == [f"MUSE-{index:03d}.md" for index in range(1, 11)]
+    text = (ROOT / "docs" / "LOOP_ENGINEERING.md").read_text(encoding="utf-8")
+    assert "V0.2" in text
+    assert "verifiedCommitSha" in text
 
 
 def test_example_midi_files_are_present():

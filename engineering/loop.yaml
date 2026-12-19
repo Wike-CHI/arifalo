@@ -1,12 +1,30 @@
-version: "0.1"
+version: "0.2"
 
 project: muse-agent
+
+design: docs/LOOP_ENGINEERING.md
 
 execution:
   mode: bounded
   max_parallel_tasks: 2
   require_task_acceptance: true
   persist_checkpoints: true
+  persist_state_in: postgresql
+  lease_seconds: 120
+
+states:
+  - BACKLOG
+  - READY
+  - PLANNING
+  - EXECUTING
+  - TESTING
+  - VERIFYING
+  - REPAIRING
+  - BLOCKED
+  - COMPLETED
+  - FAILED
+  - CANCELLED
+  - CLOSED
 
 budgets:
   max_repair_attempts: 3
@@ -28,6 +46,15 @@ verification:
   require_evidence: true
   allow_mock_as_final_evidence: false
   require_regression_check: true
+  bind_to_commit_sha: true
+  reject_self_report: true
+
+gates:
+  verifying_requires_test_evidence: true
+  completed_requires_independent_pass: true
+  completed_requires_matching_commit_sha: true
+  blocked_release_requires_human: true
+  coding_agent_cannot_complete: true
 
 permissions:
   production_deployment: approval_required

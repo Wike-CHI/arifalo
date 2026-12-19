@@ -14,3 +14,4 @@ python -m pip install -e ".[dev]"
 # 推理只用包内的 ONNX 权重，所以跳过它的依赖解析，再由上面的依赖补齐运行库。
 python -m pip install "basic-pitch==0.4.0" --no-deps
 python -m pip install "setuptools>=68,<81"
+python -m pip install "psycopg[binary]>=3.2"

@@ -19,6 +19,7 @@ dependencies = [
   "resampy>=0.4.2,<0.4.3",
   "setuptools>=68,<81",
   "PyYAML>=6",
+  "psycopg[binary]>=3.2",
 ]
 
 [project.optional-dependencies]
@@ -29,7 +30,11 @@ where = [
   "packages/shared-contracts/src",
   "packages/audio-engine/src",
   "packages/melody-engine/src",
+  "packages/loop-engine/src",
 ]
+
+[tool.setuptools.package-data]
+muse_loop = ["sql/*.sql"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

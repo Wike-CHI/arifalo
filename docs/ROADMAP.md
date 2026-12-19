@@ -26,7 +26,9 @@ MUSE-007 -> MUSE-009 计费与成本
 MUSE-008 和 MUSE-009 -> MUSE-010 小范围公开测试
 ```
 
-MUSE-001 已完成本轮范围。MUSE-004 的可行性验证已做，产品里的分析引擎还没做。其余任务是待办。细节在 `engineering/tasks/`。
+MUSE-001 已完成本轮范围。MUSE-004 的可行性验证已做，产品里的分析引擎还没做。其余 MUSE 任务是待办。
+
+另外按循环工程 V0.2 增加了 LOOP 任务。LOOP-001 到 LOOP-007 是 Phase 1，已经落地。LOOP-008 到 LOOP-021 仍是待办。LOOP 编号和 MUSE 编号分开，细节在 `engineering/tasks/`。
 
 ## 现在不要做的事
 

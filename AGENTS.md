@@ -13,6 +13,8 @@
 - `docs/ARCHITECTURE.md`
 - `docs/HARNESS.md`
 - `docs/LOOP_ENGINEERING.md`
+- `engineering/loop.yaml`
+- `engineering/policies.yaml`
 - `docs/ACCEPTANCE.md`
 - `docs/adr/` 里相关的决策
 - `engineering/tasks/` 里当前任务
@@ -70,3 +72,5 @@ scripts/ci.sh
 ```
 
 音频可行性的现有结论在 `evaluations/reports/MUSE-004-哼唱转音符可行性验证.md`。后续做旋律引擎时要保留音分，不能只留量化后的 MIDI。
+
+研发任务走 Loop Engine。没有独立验收、没有真实测试证据，或者验收后的提交已经变化时，不能把任务标成完成。`BLOCKED` 只能由人解除。不要把 Coding Agent 的自我报告当成验收证据。

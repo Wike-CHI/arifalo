@@ -46,15 +46,18 @@ MUSE-004 的代码是算法验证，还不是这些工具的产品实现。接�
 
 ## 研发 Harness
 
-约束写代码的 Agent。目录 `harness/engineering/` 目前只有说明。任务状态机的纯函数在 `packages/shared-contracts`，可以序列化，还没有接到调度器。
+约束写代码的 Agent。可运行的第一轮实现放在 `packages/loop-engine`，设计以 `docs/LOOP_ENGINEERING.md` V0.2 为准。`packages/shared-contracts` 里仍保留 V0.1 小写状态机，只为兼容旧测试。
 
 | 模块 | 职责 |
 |---|---|
-| Task Store | 任务和依赖，见 `engineering/tasks/` |
-| Sandbox | 执行隔离。本轮就是本地虚拟环境和测试 |
+| Task Store | PostgreSQL 中的任务、依赖和只追加事件 |
+| Scheduler | 依赖检查、租约领取、版本号乐观锁 |
+| Coding Adapter | 统一执行接口。当前有本地工作区实现 |
+| Test Runner | 在任务工作区跑真实测试命令 |
+| Evidence Store | 保存执行、测试和验收证据 |
 | Verifier | 独立验收，提示词在 `prompts/verification-agent.md` |
 
-循环配置在 `engineering/loop.yaml`。策略在 `engineering/policies.yaml`。YAML 本身不会拦住任何人。真正的限制要等 Harness 读这些文件并执行。在那之前，研发 Agent 仍要自己遵守里面的预算和批准要求。
+循环配置在 `engineering/loop.yaml`。策略在 `engineering/policies.yaml`。Phase 1 的状态转移已经由代码执行门禁。预算总账、自动修复和 Checkpoint 恢复还在 Phase 2。
 
 ## 两套提示词
 
