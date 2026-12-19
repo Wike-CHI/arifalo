@@ -1,3 +1,5 @@
 # 音乐 Agent 运行时
 
-空目录。MUSE-007 才会把 `prompts/music-agent.md` 接到已经注册的工具上。
+MVP-001 用 Pydantic AI 注册音乐工具。默认模型是本地 FunctionModel，不调用付费接口。
+
+音高和音符只来自音频算法。没听清时返回空结果。修改先写预览，确认后才生成新版本。

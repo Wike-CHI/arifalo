@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MuseAgent</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+    <h1>MuseAgent</h1>
+    <p class="lead">你负责哼唱，我陪你把它留下来，再一起改。</p>
+    <p id="status">还没有开始。录音只会在你按下开始之后进行。</p>
+
+    <section>
+      <h2>录音</h2>
+      <div class="row">
+        <button id="startBtn" type="button">开始录音</button>
+        <button id="stopBtn" type="button" disabled>结束并保存</button>
+      </div>
+      <audio id="originalPlayer" controls></audio>
+    </section>
+
+    <section>
+      <h2>旋律</h2>
+      <div class="row">
+        <button id="analyzeBtn" type="button">转成 MIDI</button>
+        <button id="playMidiBtn" type="button">播放 MIDI</button>
+        <a id="downloadMidi" href="#" download="melody.mid">下载 MIDI</a>
+      </div>
+      <p id="warnings"></p>
+      <table>
+        <thead>
+          <tr><th>开始</th><th>结束</th><th>MIDI</th><th>音分</th></tr>
+        </thead>
+        <tbody id="noteBody"></tbody>
+      </table>
+      <button id="previewNotesBtn" type="button">预览音符修改</button>
+    </section>
+
+    <section>
+      <h2>歌词</h2>
+      <textarea id="lyricsBox" rows="3" placeholder="写下你想配的词"></textarea>
+    </section>
+
+    <section>
+      <h2>一起改</h2>
+      <textarea id="coachBox" rows="3" placeholder="例如：把歌词改成：晚风把这段旋律留下来"></textarea>
+      <button id="coachBtn" type="button">发给教练</button>
+      <pre id="coachReply"></pre>
+      <div id="previewBox" hidden>
+        <h3>修改预览</h3>
+        <pre id="previewText"></pre>
+        <button id="commitBtn" type="button">确认写入新版本</button>
+      </div>
+    </section>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>
